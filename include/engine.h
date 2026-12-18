@@ -2,12 +2,17 @@
 #define ENGINE_INF 1000000
 #include "atkgen.h"
 #include "defs.h"
+#include <time.h>
+static bool stopRequested = false;
+static u64 nodesSearched = 0;
+static u64 deadline = 0;
 i32 valueMove(Board* board, u16 move);
 u16 yankBestMove(Board* board, MoveList* ml, u16 start);
 i32 quiesce(Board* board, i32 alpha, i32 beta);
 i32 search(Board* board, u16 depth,  i32 alpha, i32 beta);
 i32 evalPos(Board* board);
-u16 getBestMove(Board* board, u16 depth);
+u16 getBestMove(Board* board, u16 maxDepth, u64 budget);
+u64 getTimeNs();
 static const i32 mgBaseVals[6] = {
     82, 337, 365, 477, 1025, 0
 };
@@ -27,7 +32,6 @@ static const i32 mgPawnPSQT[64] = {
     -35,  -1, -20, -23, -15,  24, 38, -22,
       0,   0,   0,   0,   0,   0,  0,   0,
 };
-
 static const i32 egPawnPSQT[64] = {
       0,   0,   0,   0,   0,   0,   0,   0,
     178, 173, 158, 134, 147, 132, 165, 187,
@@ -38,7 +42,6 @@ static const i32 egPawnPSQT[64] = {
      13,   8,   8,  10,  13,   0,   2,  -7,
       0,   0,   0,   0,   0,   0,   0,   0,
 };
-
 static const i32 mgKnightPSQT[64] = {
     -167, -89, -34, -49,  61, -97, -15, -107,
      -73, -41,  72,  36,  23,  62,   7,  -17,
@@ -49,7 +52,6 @@ static const i32 mgKnightPSQT[64] = {
      -29, -53, -12,  -3,  -1,  18, -14,  -19,
     -105, -21, -58, -33, -17, -28, -19,  -23,
 };
-
 static const i32 egKnightPSQT[64] = {
     -58, -38, -13, -28, -31, -27, -63, -99,
     -25,  -8, -25,  -2,  -9, -25, -24, -52,
@@ -60,7 +62,6 @@ static const i32 egKnightPSQT[64] = {
     -42, -20, -10,  -5,  -2, -20, -23, -44,
     -29, -51, -23, -15, -22, -18, -50, -64,
 };
-
 static const i32 mgBishopPSQT[64] = {
     -29,   4, -82, -37, -25, -42,   7,  -8,
     -26,  16, -18, -13,  30,  59,  18, -47,
@@ -71,7 +72,6 @@ static const i32 mgBishopPSQT[64] = {
       4,  15,  16,   0,   7,  21,  33,   1,
     -33,  -3, -14, -21, -13, -12, -39, -21,
 };
-
 static const i32 egBishopPSQT[64] = {
     -14, -21, -11,  -8, -7,  -9, -17, -24,
      -8,  -4,   7, -12, -3, -13,  -4, -14,
@@ -82,7 +82,6 @@ static const i32 egBishopPSQT[64] = {
     -14, -18,  -7,  -1,  4,  -9, -15, -27,
     -23,  -9, -23,  -5, -9, -16,  -5, -17,
 };
-
 static const i32 mgRookPSQT[64] = {
      32,  42,  32,  51, 63,  9,  31,  43,
      27,  32,  58,  62, 80, 67,  26,  44,
@@ -93,7 +92,6 @@ static const i32 mgRookPSQT[64] = {
     -44, -16, -20,  -9, -1, 11,  -6, -71,
     -19, -13,   1,  17, 16,  7, -37, -26,
 };
-
 static const i32 egRookPSQT[64] = {
     13, 10, 18, 15, 12,  12,   8,   5,
     11, 13, 13, 11, -3,   3,   8,   3,
@@ -104,7 +102,6 @@ static const i32 egRookPSQT[64] = {
     -6, -6,  0,  2, -9,  -9, -11,  -3,
     -9,  2,  3, -1, -5, -13,   4, -20,
 };
-
 static const i32 mgQueenPSQT[64] = {
     -28,   0,  29,  12,  59,  44,  43,  45,
     -24, -39,  -5,   1, -16,  57,  28,  54,
@@ -115,7 +112,6 @@ static const i32 mgQueenPSQT[64] = {
     -35,  -8,  11,   2,   8,  15,  -3,   1,
      -1, -18,  -9,  10, -15, -25, -31, -50,
 };
-
 static const i32 egQueenPSQT[64] = {
      -9,  22,  22,  27,  27,  19,  10,  20,
     -17,  20,  32,  41,  58,  25,  30,   0,
@@ -126,7 +122,6 @@ static const i32 egQueenPSQT[64] = {
     -22, -23, -30, -16, -16, -23, -36, -32,
     -33, -28, -22, -43,  -5, -32, -20, -41,
 };
-
 static const i32 mgKingPSQT[64] = {
     -65,  23,  16, -15, -56, -34,   2,  13,
      29,  -1, -20,  -7,  -8,  -4, -38, -29,
@@ -137,7 +132,6 @@ static const i32 mgKingPSQT[64] = {
       1,   7,  -8, -64, -43, -16,   9,   8,
     -15,  36,  12, -54,   8, -28,  24,  14,
 };
-
 static const i32 egKingPSQT[64] = {
     -74, -35, -18, -18, -11,  15,   4, -17,
     -12,  17,  14,  17,  17,  38,  23,  11,

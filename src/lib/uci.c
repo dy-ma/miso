@@ -1,55 +1,35 @@
 #include "uci.h"
 void processPosStr(Board* board, const char* line) {
-    const char* currpos = line + 9;
-    if(!strncmp(currpos, "startpos", 8)) {
-        setToFEN(board, standardStart);
-        currpos += 9;
-    }
-    if(!strncmp(currpos, "fen", 3)) {
-        setToFEN(board, line + 13);
-        currpos += 4;
-    } 
-    if(!strncmp(currpos, "moves", 5)) {
-        processMoveStr(board, currpos + 6);
-    } 
+    const char* p = line + 9;
+    if(!strncmp(p, "startpos", 8)) setToFEN(board, standardStart);
+    if(!strncmp(p, "fen",      3)) setToFEN(board, p + 4);
+    if(!strncmp(p, "moves",    5)) processMoveStr(board, p + 6);
 }
 void processMoveStr(Board* board, const char* movstr) {
     const char* token = movstr;
-    while(token[0]) {
-        i32 shift = 5;
-        u64 fi, ti;
-        u64 promo = NOPIECE;
-        fi = (token[0] - 'a') + (token[1] - '1') * 8;
-        ti = (token[2] - 'a') + (token[3] - '1') * 8;
-        if(token[4] != ' ') {
-            shift++;
-            switch(token[4]) {
-                case 'n':
-                    promo = WKNIGHT;
-                    break;
-                case 'b':
-                    promo = WBISHOP;
-                    break;
-                case 'r':
-                    promo = WROOK;
-                    break;
-                case 'q':
-                    promo = WQUEEN;
-                    break;
-                }
+    while(*token && *token != '\n') {
+        Piece promo = NOPIECE;    
+        u64 fi = (token[0] - 'a') + (token[1] - '1') * 8;
+        u64 ti = (token[2] - 'a') + (token[3] - '1') * 8;
+        u32 len = 4;
+        switch(token[4]) {
+            case 'n': promo = WKNIGHT; len++; break;
+            case 'b': promo = WBISHOP; len++; break;
+            case 'r': promo = WROOK;   len++; break;
+            case 'q': promo = WQUEEN;  len++; break;
         }
         MoveList ml;
         ml.len = 0;
         getLegalMoves(board, &ml);
         for(int i=0;i<ml.len;i++) {
             u16 move = ml.moves[i];
-            if((getFromInd(move) == fi) && (getToInd(move) == ti)) {
-                if(isPromo(move) && (getPromoType(move) != promo)) continue;
-                makeMove(board, move);
-                break;
-            }
+            if((getFromInd(move) != fi) || (getToInd(move) != ti)) continue;
+            if(isPromo(move) && (getPromoType(move) != promo)) continue;
+            makeMove(board, move);
+            break;
         }
-        token += shift;
+        token += len;
+        while(*token == ' ') token++;
     }
 }
 void printGoInfo(GoInfo info) {
@@ -75,94 +55,92 @@ void printGoInfo(GoInfo info) {
 }
 GoInfo parseGo(const char* str) {
     GoInfo info = {0};
-    info.winc = MISO_FALSE;
-    info.binc = MISO_FALSE;
-    info.wtime = MISO_FALSE;
-    info.btime = MISO_FALSE;
-    info.movestogo = MISO_FALSE;
-    info.depth = MISO_FALSE;
-    info.nodes = MISO_FALSE;
-    info.movetime = MISO_FALSE;
-    info.infinite = MISO_FALSE;
-    info.perft = MISO_FALSE;
-    char line[1024];
+    info.winc = false;
+    info.binc = false;
+    info.wtime = false;
+    info.btime = false;
+    info.movestogo = false;
+    info.depth = false;
+    info.nodes = false;
+    info.movetime = false;
+    info.infinite = false;
+    info.perft = false;
+    char line[1024] = {0};
     strncpy(line, str, 1023);
     char* token = strtok(line, " ");
     while(token) {
         if(!strncmp(token, "wtime", 5)) {
-            info.wtime = MISO_TRUE;
+            info.wtime = true;
             info.wtimeVal = strtoul(strtok(NULL, " "), NULL, 10);
         }
         if(!strncmp(token, "btime", 5)) {
-            info.btime = MISO_TRUE;
+            info.btime = true;
             info.btimeVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "winc", 4)) {
-            info.winc = MISO_TRUE;
+            info.winc = true;
             info.wincVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "binc", 4)) {
-            info.binc = MISO_TRUE;
+            info.binc = true;
             info.bincVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "movestogo", 9)) {
-            info.movestogo = MISO_TRUE;
+            info.movestogo = true;
             info.movestogoVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "depth", 5)) {
-            info.depth = MISO_TRUE;
+            info.depth = true;
             info.depthVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "nodes", 5)) {
-            info.nodes = MISO_TRUE;
+            info.nodes = true;
             info.nodesVal = strtoul(strtok(NULL, " "), NULL, 10);
         }        
         if(!strncmp(token, "movetime", 8)) {
-            info.movetime = MISO_TRUE;
+            info.movetime = true;
             info.movetimeVal = strtoul(strtok(NULL, " "), NULL, 10);
         }
         if(!strncmp(token, "infinite", 8)) {
-            info.infinite = MISO_TRUE;
+            info.infinite = true;
         }
         if(!strncmp(token, "perft", 5)) {
-            info.perft = MISO_TRUE;
+            info.perft = true;
             info.perftVal = strtoul(strtok(NULL, " "), NULL, 10);
         }
         token = strtok(NULL, " ");
     }
     return info;
 }
-f64 timeDiff(struct timespec a, struct timespec b) {
-    return (a.tv_sec - b.tv_sec) * 1e3 + (a.tv_nsec - b.tv_nsec) * 1e-6;
-}
 void uciSearch(Board* board, GoInfo info) {
-    f64 remaining = 0.0;
-    f64 increment = 0.0;
-    f64 timeForMove = 0.0;
-    if(info.wtime) {
-        remaining = board->col ? info.btimeVal : info.wtimeVal;
+    u64 start = getTimeNs();
+    u64 budget = UINT64_MAX / 4;
+    u16 maxDepth = info.depth ? info.depthVal : 64;
+    if(info.wtime | info.btime) {
+        //times are all given in ms
+        u64 rem = (board->col ? info.btime : info.wtime) * 1000000l;
+        u64 inc = (board->col ? info.binc  : info.winc ) * 1000000l;
+        budget = info.movestogo ? rem / (1 + info.movestogoVal) : rem / 30;
+        budget += 3 * inc / 4;
+        if(budget > rem / 2)
+            budget = rem / 2;
+        //take off 30ms for network delay
+        budget = budget > 30000000 ? budget - 30000000 : 1000;
     }
-    if(info.winc) {
-        increment = board->col ? info.bincVal : info.wincVal;
-        timeForMove += 0.75 * increment;
-    }
-    if(info.movestogo) {
-        timeForMove += remaining / info.movestogoVal;
-    }
-    else {
-        timeForMove += remaining * 0.033;
-    }
-    struct timespec starttime, ctime;
-    timespec_get(&starttime, TIME_UTC);
-    timespec_get(&ctime, TIME_UTC);
-    u16 bestMove = 0ul;
-    u16 depth = 2ul;
-    while(timeDiff(ctime, starttime) < timeForMove) {
-        bestMove = getBestMove(board, depth);
-        printf("info: depth %d\n", depth);
-        depth++;
+    if(info.movetime) budget = info.movetimeVal;
+    deadline = start + budget;
+    MoveList ml;
+    ml.len = 0;
+    getLegalMoves(board, &ml);
+    if(ml.len == 0) {
+        printf("bestmove 0000\n");
         fflush(stdout);
-        timespec_get(&ctime, TIME_UTC);
+        return;
+    }
+    u16 bestMove = ml.moves[0]; 
+    for(u16 i=1;i<=maxDepth;i++) {
+        i32 score = 0;
+        u16 move = 0;
     }
     printf("bestmove ");
     printMoveTerse(bestMove);

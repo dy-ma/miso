@@ -9,7 +9,7 @@ void pushPawnMoves(MoveList* ml, u64 attacks, i8 delta, MoveType mtype, KingInfo
         }
     }
 }
-void pushPromos(MoveList* ml, u64 attacks, i8 delta, b32 isCapture, KingInfo* info) {
+void pushPromos(MoveList* ml, u64 attacks, i8 delta, bool isCapture, KingInfo* info) {
     while(attacks) {
         u64 dest = popLSBInd(&attacks);
         u64 source = dest + delta;
@@ -103,9 +103,9 @@ void getLegalMoves(Board* board, MoveList* ml) {
     pushPawnMoves(ml, doubles, doubleDelta, PAWNDOUBLE, &info);
     pushPawnMoves(ml, leftCaps & ~promoRank, leftDelta, CAPTURE, &info);
     pushPawnMoves(ml, rightCaps & ~promoRank, rightDelta, CAPTURE, &info);
-    pushPromos(ml, singles & promoRank, singleDelta, MISO_FALSE, &info);
-    pushPromos(ml, leftCaps & promoRank, leftDelta, MISO_TRUE, &info);
-    pushPromos(ml, rightCaps & promoRank, rightDelta, MISO_TRUE, &info);
+    pushPromos(ml, singles & promoRank, singleDelta, false, &info);
+    pushPromos(ml, leftCaps & promoRank, leftDelta, true, &info);
+    pushPromos(ml, rightCaps & promoRank, rightDelta, true, &info);
     u8 cRights = board->states[board->ply].castlingRights;
     getLegalEnpass(board, ml);
     if(board->col) {

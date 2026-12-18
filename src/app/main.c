@@ -4,23 +4,28 @@
 #include "board.h"
 #include "perft.h"
 #include "uci.h"
-int main(int argc, char** argv) {
+bool isCommand(const char* query, const char* cmd) {
+    size_t n = strlen(cmd);
+    return !strncmp(query, cmd, n) && 
+        (query[n] == '\0' || query[n] == ' ' || query[n] == '\n');
+}
+int main(void) {
     char line[1024];
     initRays();
     Board* board = newBoard();
     while(fgets(line, sizeof(line), stdin)) {
-        if(!strncmp(line, "uci", 3)) {
+        if(isCommand(line, "uci")) {
             printf("id name miso\nid author paroxysmic\nuciok\n");
             fflush(stdout);
-        }
-        if(!strncmp(line, "isready", 7)) {
+        } else if(isCommand(line, "isready")) {
             printf("readyok\n");
             fflush(stdout);
-        }
-        if(!strncmp(line, "position ", 9)) {
+        } else if(isCommand(line, "ucinewgame")) {
+            memset(searchTT, '\0', sizeof(transpEntry) * TT_SIZE);
+            setToFEN(board, standardStart);
+        } else if(isCommand(line, "position")) {
             processPosStr(board, line);
-        }
-        if(!strncmp(line, "go ", 3)) {
+        } else if(isCommand(line, "go")) {
             GoInfo info = parseGo(line);
             if(info.perft) {
                 terseDiv(board, info.perftVal);
@@ -29,8 +34,7 @@ int main(int argc, char** argv) {
             else {
                 uciSearch(board, info);
             }
-        }
-        if(!strncmp(line, "quit", 4)) {
+        } else if(isCommand(line, "quit")) {
             break;
         }
     }

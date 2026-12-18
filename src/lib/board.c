@@ -27,7 +27,7 @@ void freeBoard(Board* board) {
     if(board) free(board);
 }
 //nicely prints board to console
-void printBoard(Board* board, b32 showWhite) {
+void printBoard(Board* board, bool showWhite) {
     const char* pieces[] = {"󰡙","󰡘","󰡜","󰡛","󰡚","󰡗"," "};
     for(int i=0;i<8;i++) {
         for(int row=0;row<3;row++) {
@@ -236,12 +236,12 @@ void printFEN(Board* board) {
     printf("\n");
 }
 //TODO
-b32 hasSufficientMaterial(Board* board) {
+bool hasSufficientMaterial(Board* board) {
     if(board->bb[WPAWN] | board->bb[WROOK] | board->bb[WQUEEN] | 
        board->bb[BPAWN] | board->bb[BROOK] | board->bb[BQUEEN]) {
-        return MISO_TRUE;
+        return true;
     }
-    return MISO_FALSE;
+    return false;
 }
 u64 getZobrist(Board* board) {
     u64 hash = 0;

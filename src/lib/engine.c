@@ -1,8 +1,13 @@
 #include "engine.h"
+u64 getTimeNs() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_nsec + ts.tv_sec * 1000000000l;
+}
 i32 valueMove(Board* board, u16 move) {
     i32 val = 0;
     i32 pvals[] = {100, 320, 330, 500, 900, 0};
-    if(getMoveType(move) == ENPASS) return 0;
+    if(getMoveType(move) == ENPASS) return 900;
     if(isCapture(move)) {
         Piece ptype, ctype;
         u64 from = 1ul << getFromInd(move);
@@ -33,6 +38,9 @@ u16 yankBestMove(Board* board, MoveList* ml, u16 start) {
     return ml->moves[start];
 }
 i32 quiesce(Board* board, i32 alpha, i32 beta) {
+    nodesSearched++;
+    stopRequested = !(nodesSearched & 0xfff) && (getTimeNs() >= deadline);
+    if(stopRequested) return 0;
     MoveList ml, tml;
     tml.len = 0;
     ml.len = 0;
@@ -58,12 +66,16 @@ i32 quiesce(Board* board, i32 alpha, i32 beta) {
         makeMove(board, move);
         i32 score = -quiesce(board, -beta, -alpha);
         unmakeMove(board, move);
+        if(stopRequested) return 0;
         if(score >= beta) return beta;
         alpha = max(alpha, score);
     }
     return alpha;
 }  
 i32 search(Board* board, u16 depth, i32 alpha, i32 beta) {
+    nodesSearched++;
+    stopRequested = !(nodesSearched & 0xfff) && (getTimeNs() >= deadline);
+    if(stopRequested) return 0;
     if(depth == 0) return quiesce(board, alpha, beta);
     u64 key = board->hashes[board->ply];
     transpEntry* entry = searchTT + (key & (TT_SIZE - 1));
@@ -96,6 +108,7 @@ i32 search(Board* board, u16 depth, i32 alpha, i32 beta) {
         makeMove(board, move);
         i32 score = -search(board, depth - 1, -beta, -alpha);
         unmakeMove(board, move);
+        if(stopRequested) return 0;
         if(score > best) {
             best = score;
             bestMove = move;
@@ -139,22 +152,51 @@ i32 evalPos(Board* board) {
     i32 posVal = (mgPosVal * gamePhase + egPosVal * (24 - gamePhase)) / 24;
     return (board->col) ? -posVal : posVal;
 }
-u16 getBestMove(Board* board, u16 depth) {
+u16 getBestMove(Board* board, u16 maxDepth, u64 budget) { 
     MoveList ml;
     ml.len = 0;
     getLegalMoves(board, &ml);
-    i32 currbest = -ENGINE_INF;
-    u16 bestMove = 0;
-    for(int i=0;i<ml.len;i++) {
-        yankBestMove(board, &ml, i);
-        u16 move = ml.moves[i];
-        makeMove(board, move);
-        i32 currval = -search(board, depth - 1, -ENGINE_INF, ENGINE_INF);
-        if(currbest < currval) {
-            currbest = currval;
-            bestMove = move;
+    if(ml.len == 0) return 0;
+
+    u16 bestMove = ml.moves[0];
+    u64 start = getTimeNs();
+    deadline = start + budget;
+    stopRequested = false;
+    nodesSearched = 0;
+
+    for(u16 i=0;i<maxDepth;i++) {
+        i32 alpha = -ENGINE_INF;
+        i32 currBest = -ENGINE_INF;
+        u16 currMove = ml.moves[0];
+
+        for(u16 j=0;j<ml.len;j++) {
+            if(i > 0 || i == 0) yankBestMove(board, &ml, j);
+            u16 move = ml.moves[j];
+            makeMove(board, move);
+            i32 score = -search(board, i, -ENGINE_INF, -alpha);
+            unmakeMove(board, move);
+            if(stopRequested) break;
+            if(score > currBest) {
+                currBest = score;
+                currMove = move;
+            }
+            alpha = max(alpha, score);
         }
-        unmakeMove(board, move);
+        if(stopRequested) break;
+        bestMove = currMove;
+        for(u16 mi=0;mi<ml.len;mi++) {
+            if(ml.moves[mi] == bestMove) {
+                ml.moves[mi] = ml.moves[0];
+                ml.moves[0] = bestMove;
+                break;
+            }
+        }
+        u64 ctime = getTimeNs() - start;
+        printf("info depth %d score cp %d nodes %lu time %lu\n",
+            i, currBest, nodesSearched, ctime / 1000000);
+        fflush(stdout);
+        //we've eaten up half our time, probs not gonna finish next iter
+        if(ctime > (budget / 2)) break;
     }
-    return bestMove;
+    return bestMove; 
 }

@@ -25,7 +25,7 @@ typedef struct Board{
 Board* newBoard();
 void freeBoard(Board* board);
 
-void printBoard(Board* board, b32 showWhite);
+void printBoard(Board* board, bool showWhite);
 void debugPrint(Board* board);
 void printState(State state);
 
@@ -33,7 +33,7 @@ void setToFEN(Board* board, const char* FEN);
 void printFEN(Board* board);
 
 void setSquare(Board* board, u8 ind, Piece ptype);
-b32 hasSufficientMaterial(Board* board);
+bool hasSufficientMaterial(Board* board);
 
 u64 getZobrist(Board* board);
 void printBoardDiff(Board* a, Board* b);

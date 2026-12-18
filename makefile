@@ -6,7 +6,7 @@ ADDRSAN      := -fsanitize=address -fno-omit-frame-pointer
 
 MAINFLAGS := -O3
 TESTFLAGS := -O0 -g $(ADDRSAN)
-PERFFLAGS := -O3 -g -fno-omit-frame-pointer
+PERFFLAGS := -O3 -g 
 
 LIBFILES := $(wildcard src/lib/*.c)
 
